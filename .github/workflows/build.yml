@@ -1,0 +1,38 @@
+name: build-dashboard
+# Hourly, no AI: reads the private demo reports (branch fwd-reports) and the dashboard script (dashboard/ on main)
+# from keemptn-afk/MT5-AI-Research using secret REPORTS_TOKEN (fine-grained, Contents read-only on that repo),
+# builds index.html and commits it here (GitHub Pages serves main /root).
+on:
+  schedule: [{cron: '20 * * * *'}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: dash, cancel-in-progress: false}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPORTS_TOKEN: ${{ secrets.REPORTS_TOKEN }}
+      SRC: keemptn-afk/MT5-AI-Research
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          if [ -z "$REPORTS_TOKEN" ]; then
+            echo "REPORTS_TOKEN not set -> placeholder page"
+            printf '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width"><body style="background:#000;color:#fff;font-family:sans-serif;padding:20px">กำลังตั้งค่า: รอ secret REPORTS_TOKEN (%s UTC)</body>' "$(date -u '+%F %H:%M')" > index.html
+            exit 0
+          fi
+          git clone -q --depth=1 --no-single-branch "https://x-access-token:${REPORTS_TOKEN}@github.com/${SRC}.git" /tmp/src
+          cd /tmp/src && git fetch -q --depth=1 origin fwd-reports
+          mkdir -p /tmp/fr && git archive FETCH_HEAD raw | tar -x -C /tmp/fr
+          LABEL="$(git log -1 --format=%s FETCH_HEAD | sed 's/^fwd-demo report //')"
+          python3 -I dashboard/ref/add_switch.py /tmp/fr/raw
+          python3 -I dashboard/build_dashboard.py /tmp/fr/raw /tmp/index.html "$LABEL"
+          sed -i 's|<meta name="viewport"|<meta name="robots" content="noindex,nofollow"><meta name="viewport"|' /tmp/index.html
+          cp /tmp/index.html "$GITHUB_WORKSPACE/index.html"
+          echo "LABEL=$LABEL" >> "$GITHUB_ENV"
+      - name: Commit
+        run: |
+          git config user.name "fwd-dashboard bot" && git config user.email "actions@users.noreply.github.com"
+          git add index.html && (git diff --cached --quiet || (git commit -qm "dashboard ${LABEL:-setup}" && git push -q))
