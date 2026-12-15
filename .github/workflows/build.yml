@@ -3,7 +3,7 @@ name: build-dashboard
 # from keemptn-afk/MT5-AI-Research using secret REPORTS_TOKEN (fine-grained, Contents read-only on that repo),
 # builds index.html and commits it here (GitHub Pages serves main /root).
 on:
-  schedule: [{cron: '23
+  schedule: [{cron: '40
  * * * *'}]
   workflow_dispatch:
 permissions: {contents: write}
